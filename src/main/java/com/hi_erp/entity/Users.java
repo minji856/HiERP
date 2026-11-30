@@ -69,6 +69,12 @@ public class Users {
     @Builder.Default
     private Role role = Role.USER;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "manager_id")
+    private Users manager;          // 1차 결재자
+
+    public void assignManager(Users manager) { this.manager = manager; }
+
     @Column(nullable = false)
     @Builder.Default
     private boolean enabled = false;
