@@ -257,7 +257,7 @@
                 rowsEl.replaceChildren(...items.map(buildRow));
             }
 
-            // ---------- 요약 렌더링 (변경 없음) ----------
+            // ---------- 요약 렌더링 ----------
             function renderSummary(s) {
                 document.getElementById('sum-total').textContent = s.total ?? 0;
                 document.getElementById('sum-late').textContent = s.lateCount ?? 0;
@@ -266,7 +266,7 @@
                 document.getElementById('sum-early-emp').textContent = s.earlyLeaveEmployeeCount ?? 0;
             }
 
-            // ---------- 페이지네이션 (변경 없음) ----------
+            // ---------- 페이지네이션 ----------
             function pageItem(label, page, disabled, active) {
                 const li = el('li',
                     'page-item' + (disabled ? ' disabled' : '') + (active ? ' active' : ''));
