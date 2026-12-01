@@ -2,16 +2,13 @@
 <html lang="ko"
       xmlns:th="http://www.thymeleaf.org"
       xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
-      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
->
-<style>
-    .dropdown-menu {
-        margin-top: 0 !important;
-    }
-</style>
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="_csrf" th:content="${_csrf?.token}">
+    <meta name="_csrf_header" th:content="${_csrf?.headerName}">
+    <meta name="context-path" th:content="@{/}">
     <title>Hi-e</title>
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -19,27 +16,23 @@
     <link rel="stylesheet" th:href="@{/css/bootstrap/css/fullcalendar.css}">
     <link rel="stylesheet" th:href="@{/css/bootstrap/css/lineicons.css}">
     <style>
-        /* 출퇴근 버튼 기본 공통 스타일 (테두리 없음, 부드러운 배경) */
+        .dropdown-menu {
+            margin-top: 0 !important;
+        }
+
+        /* 출퇴근 버튼: 활성화 상태 */
         .custom-attendance-btn {
-            border: none !important; /* 테두리 강제 제거 */
-            background-color: #e9ecef; /* 평소엔 연한 회색 배경 */
-            color: #495057; /* 텍스트 색상 */
+            border: none !important;
+            background-color: #e7f1ff;
+            color: #0d6efd;
             transition: all 0.2s ease-in-out;
         }
 
-        /* 마우스 올렸을 때 (활성화 가능할 때) */
         .custom-attendance-btn:not(:disabled):hover {
-            background-color: #0d6efd; /* 파란색 */
+            background-color: #0d6efd;
             color: #fff;
         }
 
-        /* 활성화 상태일 때 (출근/퇴근 가능 시 눈에 띄는 파란색으로 변경) */
-        .custom-attendance-btn:not(:disabled) {
-            background-color: #e7f1ff;
-            color: #0d6efd;
-        }
-
-        /* 비활성화(disabled) 되었을 때 확실하게 회색조 처리 */
         .custom-attendance-btn:disabled {
             background-color: #f1f3f5 !important;
             color: #adb5bd !important;
@@ -63,7 +56,7 @@
                     <!-- Side Bar 토글 -->
                     <div class="header-left d-flex align-items-center">
                         <div class="menu-toggle-btn mr-15">
-                            <button id="menu-toggle" class="main-btn primary-btn btn-hover">
+                            <button type="button" id="menu-toggle" class="main-btn primary-btn btn-hover">
                                 <i class="lni me-2 lni-menu"></i>
                             </button>
                         </div>
@@ -77,17 +70,14 @@
 
                         <!-- 비로그인유저에게 보여지는 메뉴-->
                         <div sec:authorize="isAnonymous()" class="profile-box ml-15">
-                            <a th:href="@{/main}" class="fw-500 text-gray" style="text-decoration: none;">로그인
-                                하러가기</a>
+                            <a th:href="@{/main}" class="fw-500 text-gray" style="text-decoration: none;">로그인 하러가기</a>
                         </div>
 
                         <!-- 로그인한 유저에게만 보여지는 드롭다운 메뉴 -->
                         <div sec:authorize="isAuthenticated()" class="profile-box ml-15 dropdown"
-                             id="userDropDown"
-                             style="cursor: pointer;">
+                             id="userDropDown" style="cursor: pointer;">
                             <div class="dropdown-toggle" data-bs-toggle="dropdown"
-                                 data-bs-auto-close="outside"
-                                 aria-expanded="false">
+                                 data-bs-auto-close="outside" aria-expanded="false">
                                 <span class="fw-500 text-gray">반갑습니다, </span>
                                 <span class="fw-700 text-dark"
                                       th:text="${#authentication.principal?.realname}">User</span>님
@@ -104,9 +94,7 @@
                                     </div>
                                     <a class="btn btn-sm btn-outline-secondary py-1 px-2 fw-600"
                                        th:href="@{/account/mypage}"
-                                       style="font-size: 11px; border-radius: 6px;">
-                                        마이페이지
-                                    </a>
+                                       style="font-size: 11px; border-radius: 6px;">마이페이지</a>
                                 </li>
 
                                 <li>
@@ -115,28 +103,12 @@
 
                                 <li class="px-2 py-1">
                                     <div class="fw-700 text-dark mb-1" style="font-size: 15px;">근태관리</div>
-                                    <div class="text-muted mb-3" id="current-work-date"
-                                         style="font-size: 11px;">2026년
-                                        7월 8일 (수) 17:58:52
-                                    </div>
-
-                                    <!-- 출근 시간이 존재한다면 ISO 문자열로 전달 (예: 2026-07-08T09:00:00) -->
-                                    <div id="attendance-data"
-                                         th:data-clock-in="${attendance != null && attendance.clockInTime != null ? #temporals.format(attendance.clockInTime, 'yyyy-MM-dd HH:mm:ss') : ''}"
-                                         th:data-is-clocked-out="${attendance != null && attendance.clockOutTime != null}">
-                                    </div>
-                                    <!-- 주간 누적 데이터를 자바스크립트나 뷰에서 쓸 수 있게 심어두기 -->
-                                    <div id="weekly-attendance-data"
-                                         th:data-weekly-minutes="${weeklyMinutes != null ? weeklyMinutes : 0}">
-                                    </div>
+                                    <div class="text-muted mb-3" id="current-work-date" style="font-size: 11px;"></div>
 
                                     <div class="d-flex justify-content-between align-items-end mb-1">
-                                        <!-- 출근 기록이 있으면 계산된 시간을 보여주고, 없으면 "0h 0m" 출력 -->
                                         <span class="fw-700 text-dark" style="font-size: 16px;">이번 주 누적</span>
-                                        <span class="fw-700 text-primary ms-1" id="weekly-time-display" style="font-size: 16px;"
-                                              th:text="${weeklyMinutes != null ? (weeklyMinutes / 60) + 'h ' + (weeklyMinutes % 60) + 'm' : '0h 0m'}">
-                                              0h 0m
-                                        </span>
+                                        <span class="fw-700 text-primary ms-1" id="weekly-time-display"
+                                              style="font-size: 16px;">-</span>
                                         <span class="text-muted" style="font-size: 11px;">최대 52h</span>
                                     </div>
 
@@ -144,39 +116,27 @@
                                     <div class="position-relative my-2" style="height: 22px;">
                                         <div class="progress"
                                              style="height: 7px; background-color: #e9ecef; border-radius: 4px;">
-                                            <div id="weekly-progress-bar" class="progress-bar bg-primary" role="progressbar"
-                                                 th:style="'width:' + ${weeklyProgressPercent} + '%;'"
-                                                 style="width: 0%;"
-                                                 th:attr="aria-valuenow=${weeklyProgressPercent}"
-                                                 aria-valuemin="0" aria-valuemax="100">
-                                            </div>
+                                            <div id="weekly-progress-bar" class="progress-bar bg-primary"
+                                                 role="progressbar" style="width: 0%;"
+                                                 aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
                                         </div>
+                                        <!-- 40h / 52h = 76.9% -->
                                         <div class="position-absolute"
-                                             style="left: 75%; top: -5px; border-left: 1px dashed #dc3545; height: 16px;"></div>
+                                             style="left: 76.9%; top: -5px; border-left: 1px dashed #dc3545; height: 16px;"></div>
                                         <div class="position-absolute text-muted"
-                                             style="left: 70%; top: 11px; font-size: 9px;">최소 40h
-                                        </div>
+                                             style="left: 70%; top: 11px; font-size: 9px;">최소 40h</div>
                                     </div>
                                     <!--progress bar end-->
 
                                     <!--출근|퇴근시간 출력 start-->
-                                    <div class="card bg-light border-0 p-3 my-3"
-                                         style="border-radius: 8px;">
-                                        <div class="d-flex justify-content-between mb-2"
-                                             style="font-size: 12px;">
+                                    <div class="card bg-light border-0 p-3 my-3" style="border-radius: 8px;">
+                                        <div class="d-flex justify-content-between mb-2" style="font-size: 12px;">
                                             <span class="text-secondary">출근시간</span>
-                                            <span class="fw-600 text-dark"
-                                                  th:text="${attendance != null && attendance.clockInTime != null} ? ${#temporals.format(attendance.clockInTime, 'HH:mm')} : '미등록'">
-                                                미등록
-                                            </span>
+                                            <span class="fw-600 text-dark" id="clock-in-time">-</span>
                                         </div>
-                                        <div class="d-flex justify-content-between"
-                                             style="font-size: 12px;">
+                                        <div class="d-flex justify-content-between" style="font-size: 12px;">
                                             <span class="text-secondary">퇴근시간</span>
-                                            <span class="fw-600 text-muted"
-                                                  th:text="${attendance != null && attendance.clockOutTime != null} ? ${#temporals.format(attendance.clockOutTime, 'HH:mm')} : '미등록'">
-                                                미등록
-                                            </span>
+                                            <span class="fw-600 text-muted" id="clock-out-time">-</span>
                                         </div>
                                     </div>
                                     <!--출근|퇴근시간 출력 end-->
@@ -184,28 +144,14 @@
                                     <!--출근|퇴근하기 기능 start-->
                                     <div class="row g-2 mb-2">
                                         <div class="col-6">
-                                            <form th:action="@{/attendance/clock-in}" method="post"
-                                                  style="margin:0;"
-                                                  onsubmit="return confirm('출근 처리하시겠습니까?');">
-                                                <button type="submit"
-                                                        class="btn w-100 rounded-pill btn-sm py-1.5 fw-600 custom-attendance-btn"
-                                                        style="font-size: 12px;"
-                                                        th:disabled="${attendance != null && attendance.clockInTime != null}">
-                                                    출근하기
-                                                </button>
-                                            </form>
+                                            <button type="button" id="clock-in-btn" disabled
+                                                    class="btn w-100 rounded-pill btn-sm py-1 fw-600 custom-attendance-btn"
+                                                    style="font-size: 12px;">출근하기</button>
                                         </div>
                                         <div class="col-6">
-                                            <form th:action="@{/attendance/clock-out}" method="post"
-                                                  style="margin:0;"
-                                                  onsubmit="return confirm('퇴근 처리하시겠습니까?');">
-                                                <button type="submit"
-                                                        class="btn w-100 rounded-pill btn-sm py-1.5 fw-600 custom-attendance-btn"
-                                                        style="font-size: 12px;"
-                                                        th:disabled="${attendance == null || attendance.clockInTime == null || attendance.clockOutTime != null}">
-                                                    퇴근하기
-                                                </button>
-                                            </form>
+                                            <button type="button" id="clock-out-btn" disabled
+                                                    class="btn w-100 rounded-pill btn-sm py-1 fw-600 custom-attendance-btn"
+                                                    style="font-size: 12px;">퇴근하기</button>
                                         </div>
                                     </div>
                                     <!--출근|퇴근하기 기능 end-->
@@ -225,7 +171,7 @@
                                 <li>
                                     <form th:action="@{/account/logout}" method="post" style="margin: 0;">
                                         <button type="submit"
-                                                class="dropdown-item text-danger text-center fw-600 py-1.5"
+                                                class="dropdown-item text-danger text-center fw-600 py-1"
                                                 style="border-radius: 6px; font-size: 13px; background: none;">
                                             로그아웃
                                         </button>
@@ -259,46 +205,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
 <script th:src="@{/js/main.js}"></script>
-<script th:src="@{/js/weeklyWorkTime.js}"></script>
-<script>
-    document.addEventListener("DOMContentLoaded", function () {
-        const dropdownEl = document.getElementById('userDropDown');
-
-        if (dropdownEl) {
-            const toggleEl = dropdownEl.querySelector('.dropdown-toggle');
-            const dropdown = new bootstrap.Dropdown(toggleEl);
-            let timeoutId; // 닫힘 지연을 위한 타이머 변수 추가
-
-            // 마우스 진입 시 드롭다운 오픈
-            dropdownEl.addEventListener('mouseenter', () => {
-                clearTimeout(timeoutId);
-                dropdown.show();
-            });
-
-            // 마우스가 드롭다운 전체(메뉴 박스 포함)를 완전히 완전히 벗어났을 때만 닫기
-            dropdownEl.addEventListener('mouseleave', (e) => {
-                // 💡 0.2초(200ms) 뒤에 닫히도록 지연 설정
-                timeoutId = setTimeout(() => {
-                    // 셀렉트 박스 옵션창이 열렸을 때 강제로 닫히는 현상을 방지
-                    if (document.activeElement.tagName !== 'SELECT') {
-                        dropdown.hide();
-                    }
-                }, 200);
-            });
-        }
-
-        // 팝업 내 실시간 초단위 시계 흐르게 하기
-        const dateEl = document.getElementById('current-work-date');
-        if (dateEl) {
-            setInterval(() => {
-                const now = new Date();
-                const days = ['일', '월', '화', '수', '목', '금', '토'];
-                const dateStr = `${now.getFullYear()}년 ${now.getMonth() + 1}월 ${now.getDate()}일 (${days[now.getDay()]}) ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
-                dateEl.innerText = dateStr;
-            }, 1000);
-        }
-    });
-</script>
+<script th:src="@{/js/attendance.js}"></script>
 <th:block layout:fragment="script"></th:block>
 </body>
 </html>
