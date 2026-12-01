@@ -3,9 +3,13 @@ package com.hi_erp.service;
 import com.hi_erp.dto.AttendanceResponse;
 import com.hi_erp.dto.AttendanceSummary;
 import com.hi_erp.entity.Attendance;
+import com.hi_erp.entity.LeaveRequest;
 import com.hi_erp.entity.Users;
+import com.hi_erp.enums.AttendanceStatus;
 import com.hi_erp.enums.BoardType;
+import com.hi_erp.enums.LeaveType;
 import com.hi_erp.repository.AttendanceRepository;
+import com.hi_erp.repository.LeaveRequestRepository;
 import com.hi_erp.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -25,6 +29,7 @@ import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -33,6 +38,7 @@ public class AttendanceService {
 
     private final AttendanceRepository attendanceRepository;
     private final UserRepository userRepository;
+    private final LeaveRequestRepository leaveRequestRepository;
 
     // 기준 근무 시간 (고정근무제: 9시 출근 / 18시 퇴근)
     private static final LocalTime STANDARD_IN_TIME = LocalTime.of(9, 0);
@@ -122,6 +128,67 @@ public class AttendanceService {
                 .map(AttendanceResponse::from);
     }
 
+    // 로그인한 사용자의 근태를 기간별로 조회합니다.
+    @Transactional(readOnly = true)
+    public Page<AttendanceResponse> searchMyBoard(
+            String email, LocalDate from, LocalDate to,
+            Boolean late, Boolean earlyLeave, Pageable pageable
+    ) {
+        Users user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new IllegalStateException("사용자를 찾을 수 없습니다."));
+
+        LocalDate today = LocalDate.now();
+        LocalDate last = to.isAfter(today) ? today : to; // 미래 날짜 제외
+
+        Map<LocalDate, Attendance> attendanceMap = attendanceRepository
+                .findByUserAndWorkDateBetween(user, from, last)
+                .stream()
+                .collect(Collectors.toMap(Attendance::getWorkDate, a -> a));
+
+        // 내 승인 휴가를 날짜별로 펼치기
+        Map<LocalDate, LeaveType> leaveMap = new HashMap<>();
+        for (LeaveRequest lr : leaveRequestRepository.findApprovedOverlapping(from, last)) {
+            if (lr.getUser().getId() != user.getId()) continue;
+            for (LocalDate d = lr.getStartDate(); !d.isAfter(lr.getEndDate()); d = d.plusDays(1)) {
+                leaveMap.put(d, lr.getType());
+            }
+        }
+
+        // 지각/조퇴 필터를 켜면 미출근·휴가는 제외
+        boolean filtering = Boolean.TRUE.equals(late) || Boolean.TRUE.equals(earlyLeave);
+
+        List<AttendanceResponse> rows = new ArrayList<>();
+        for (LocalDate date = last; !date.isBefore(from); date = date.minusDays(1)) {
+            Attendance attendance = attendanceMap.get(date);
+
+            if (attendance != null) { // 기록이 있으면 주말이어도 표시
+                if (matchesFilter(attendance, late, earlyLeave)) {
+                    rows.add(AttendanceResponse.from(attendance));
+                }
+            } else if (!isWeekend(date) && !filtering) {
+                LeaveType leave = leaveMap.get(date);
+                rows.add(leave != null
+                        ? AttendanceResponse.onLeave(user, date, leave)
+                        : AttendanceResponse.notClockedIn(user, date));
+            }
+        }
+
+        return toPage(rows, pageable);
+    }
+
+    /**
+     * 지각 및 조퇴 필터를 적용합니다.
+     */
+    private boolean matchesFilter(
+            Attendance attendance,
+            Boolean late,
+            Boolean earlyLeave
+    ) {
+        return (late == null || attendance.isLate() == late)
+                && (earlyLeave == null
+                || attendance.isEarlyLeave() == earlyLeave);
+    }
+
     // 모든 사용자의 근태 기록을 날짜 범위로 조회합니다.
     // Pageable을 통해 페이징 처리한 후 AttendanceResponse DTO로 변환합니다.
     // 관리자 대시보드에서 전체 직원의 근태 현황을 조회할 때 사용합니다.
@@ -145,18 +212,6 @@ public class AttendanceService {
         );
     }
 
-    // 미출근 직원을 조회합니다. DB 저장은 X
-    /*
-    @Transactional(readOnly = true)
-    public Page<AttendanceResponse> findNotClockedIn(LocalDate workDate, Pageable pageable) {
-        // 컨트롤러에서 정렬 값이 넘어와도 Users에 없는 필드라 오류가 나므로 정렬을 제거합니다.
-        Pageable unsorted = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
-
-        return userRepository.findNotClockedIn(workDate, unsorted)
-                .map(u -> AttendanceResponse.notClockedIn(u, workDate));
-    }
-    */
-
     // 근태 목록: 출근 기록과 미출근(주말 제외)을 한 목록으로 조회합니다.
     @Transactional(readOnly = true)
     public Page<AttendanceResponse> findBoard(LocalDate from, LocalDate to,
@@ -173,7 +228,9 @@ public class AttendanceService {
 
         List<AttendanceResponse> rows = buildBoard(from, to);
         if (type == BoardType.NOT_CLOCKED_IN) {
-            rows = rows.stream().filter(r -> !r.hasAttendance()).toList();
+            rows = rows.stream().filter(r -> r.status() == null).toList();
+        } else if (type == BoardType.ON_LEAVE) {
+            rows = rows.stream().filter(r -> r.status() == AttendanceStatus.LEAVE).toList();
         }
         return toPage(rows, pageable);
     }
@@ -192,14 +249,28 @@ public class AttendanceService {
             rows.add(AttendanceResponse.from(a));
         }
 
-        // 2) 평일인데 기록이 없는 칸 → 미출근
+        // 2) 승인된 휴가를 (직원ID_날짜) → 휴가 종류로 펼치기
+        Map<String, LeaveType> leaveMap = new HashMap<>();
+        for (LeaveRequest lr : leaveRequestRepository.findApprovedOverlapping(from, last)) {
+            LocalDate s = lr.getStartDate().isBefore(from) ? from : lr.getStartDate();
+            LocalDate e = lr.getEndDate().isAfter(last) ? last : lr.getEndDate();
+            for (LocalDate d = s; !d.isAfter(e); d = d.plusDays(1)) {
+                leaveMap.put(lr.getUser().getId() + "_" + d, lr.getType());
+            }
+        }
+
+        // 3) 평일인데 기록이 없는 칸 → 휴가 또는 미출근
         List<Users> users = userRepository.findAllByEnabledTrue();
         for (LocalDate d = from; !d.isAfter(last); d = d.plusDays(1)) {
             if (isWeekend(d)) continue;
             for (Users u : users) {
-                if (!done.contains(u.getId() + "_" + d)) {
-                    rows.add(AttendanceResponse.notClockedIn(u, d));
-                }
+                String key = u.getId() + "_" + d;
+                if (done.contains(key)) continue;
+
+                LeaveType leave = leaveMap.get(key);
+                rows.add(leave != null
+                        ? AttendanceResponse.onLeave(u, d, leave)
+                        : AttendanceResponse.notClockedIn(u, d));
             }
         }
 
@@ -207,7 +278,6 @@ public class AttendanceService {
                 .thenComparing(AttendanceResponse::name, Comparator.nullsLast(String::compareTo)));
         return rows;
     }
-
     // 메모리 목록을 Page로 변환 (정렬 정보는 쓰지 않음)
     private Page<AttendanceResponse> toPage(List<AttendanceResponse> rows, Pageable pageable) {
         Pageable unsorted = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
@@ -221,5 +291,4 @@ public class AttendanceService {
         return w == DayOfWeek.SATURDAY || w == DayOfWeek.SUNDAY;
         // 공휴일 연동 시: || holidayService.isHoliday(date)
     }
-
 }
