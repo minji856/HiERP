@@ -62,7 +62,7 @@ public class SecurityConfig {
                         .requestMatchers("/admin/**","/api/admin/**").hasRole("ADMIN") // 관리자만 접근 가능
                         .requestMatchers("/signUp","/","/login","/notice/**",
                         "/join","/account/**", "/css/**", "/js/**", "/h2-console/**",
-                        "/api/**", "/calendar" ,"/mail" , "/attendance/**")
+                        "/api/**", "/calendar" ,"/mail" , "/attendance/**","/leaves/**")
                         .permitAll()
                         .requestMatchers("/user/**").hasRole("USER") // ROLE_USER 를 가진 사용자만 접근 가능
                         .anyRequest().authenticated())
