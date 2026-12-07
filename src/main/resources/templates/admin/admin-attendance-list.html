@@ -100,6 +100,7 @@
                             <option value="ALL">전체</option>
                             <option value="ATTENDED">출근</option>
                             <option value="NOT_CLOCKED_IN">미출근</option>
+                            <option value="ON_LEAVE">휴가</option>
                         </select>
                         <span id="mode-note" class="text-muted ms-2"></span>
                     </div>
@@ -151,7 +152,8 @@
             const STATUS_CLASS = {
                 NORMAL: 'success-btn',
                 ABSENT: 'close-btn',
-                OFF_DUTY: 'light-btn'
+                OFF_DUTY: 'light-btn',
+                LEAVE: 'warning-btn'
             };
 
             let requestSeq = 0;   // 늦게 도착한 이전 응답이 화면을 덮어쓰지 않게 하는 번호
@@ -186,7 +188,7 @@
             function showMessage(text) {
                 const tr = document.createElement('tr');
                 const td = el('td', 'text-center py-4', text);
-                td.colSpan = 6;   // [변경] 행이 6칸이라 6으로 맞춤 (thead 칸 수에 맞추세요)
+                td.colSpan = 6;   // 행이 6칸이라 6으로 맞춤 (thead 칸 수)
                 tr.appendChild(td);
                 rowsEl.replaceChildren(tr);
                 pagerEl.replaceChildren();
@@ -213,7 +215,7 @@
                 tr.appendChild(cell(
                     a.clockInTime
                         ? el('p', '', hhmm(a.clockInTime))
-                        : el('p', 'text-muted', '미출근')
+                        : el('p', 'text-muted', a.status === 'LEAVE' ? '-' : '미출근')
                 ));
 
                 // 퇴근 시간
@@ -248,7 +250,7 @@
             // ---------- 목록 렌더링 ----------
             function renderRows(items) {
                 if (!items || items.length === 0) {
-                    // [변경] 모드에 따라 문구 구분
+                    // 모드에 따라 문구 구분
                     showMessage(typeEl.value === 'NOT_CLOCKED_IN'
                         ? '미출근 내역이 없습니다. (주말은 제외됩니다)'
                         : '조회된 근태 기록이 없습니다.');
@@ -380,7 +382,7 @@
             const today = new Date().toLocaleDateString('sv-SE');
             // 새로고침시 입력값 그대로를 위한
             const q = new URLSearchParams(location.search);
-            const TYPES = ['ALL', 'ATTENDED', 'NOT_CLOCKED_IN'];
+            const TYPES = ['ALL', 'ATTENDED', 'NOT_CLOCKED_IN', 'ON_LEAVE'];
 
             typeEl.addEventListener('change', function () {
                 load(0); // 그대로: 필터를 바꾸면 1페이지부터
