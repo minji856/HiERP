@@ -55,6 +55,8 @@ spring:
 app:
   base:
     url: ${APP_BASE_URL}
+  leave:
+    final-approver-email: ${LEAVE_FINAL_APPROVER_EMAIL}
 
 server:
   port: 8080
