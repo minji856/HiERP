@@ -79,7 +79,7 @@ public class AdminController{
 
     // 유저 전체 근태현황 뷰 페이지
     @GetMapping("/attendance/list")
-    public String attendanceList(Model model){
+    public String attendanceList(){
         return "admin/admin-attendance-list";
     }
 }
