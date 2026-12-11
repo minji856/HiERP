@@ -47,6 +47,14 @@ public class AttendanceService {
     // 최대 조회 기간
     private static final int MAX_BOARD_DAYS = 31;
 
+    // 조회 기간이 최대 허용 일수를 넘으면 400 오류
+    private void validateRange(LocalDate from, LocalDate to) {
+        if (ChronoUnit.DAYS.between(from, to) >= MAX_BOARD_DAYS) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "조회 기간은 최대 " + MAX_BOARD_DAYS + "일까지 가능합니다.");
+        }
+    }
+
     // 오늘의 출근/퇴근 기록을 조회하여 현재 근태 상태를 반환 (UI 버튼 제어용)
     public Attendance getTodayAttendance(String email) {
         Users user = userRepository.findByEmail(email).orElse(null);
@@ -203,12 +211,18 @@ public class AttendanceService {
     // 지각 및 조퇴가 발생한 직원 수를 집계하여 AttendanceSummary DTO로 반환합니다.
     @Transactional(readOnly = true)
     public AttendanceSummary getSummary(LocalDate from, LocalDate to) {
+        validateRange(from, to);
+
+        List<AttendanceResponse> board = buildBoard(from, to);
+
         return new AttendanceSummary(
                 attendanceRepository.countByWorkDateBetween(from, to),
                 attendanceRepository.countByWorkDateBetweenAndLateTrue(from, to),
                 attendanceRepository.countByWorkDateBetweenAndEarlyLeaveTrue(from, to),
                 attendanceRepository.countLateEmployees(from, to),
-                attendanceRepository.countEarlyLeaveEmployees(from, to)
+                attendanceRepository.countEarlyLeaveEmployees(from, to),
+                board.stream().filter(r -> r.status() == null).count(),                    // 미출근
+                board.stream().filter(r -> r.status() == AttendanceStatus.LEAVE).count()
         );
     }
 
@@ -216,14 +230,12 @@ public class AttendanceService {
     @Transactional(readOnly = true)
     public Page<AttendanceResponse> findBoard(LocalDate from, LocalDate to,
                                               BoardType type, Pageable pageable) {
+        // 전체/미출근/휴가 조회 기간 검증 (상단에서 검사해야함)
+        validateRange(from, to);
+
         // 출근 기록만 볼 때는 기존 DB 페이징을 그대로 사용 (기간 제한 없음)
         if (type == BoardType.ATTENDED) {
             return findAll(from, to, pageable);
-        }
-
-        if (ChronoUnit.DAYS.between(from, to) >= MAX_BOARD_DAYS) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "전체/미출근 조회는 최대 " + MAX_BOARD_DAYS + "일까지 가능합니다.");
         }
 
         List<AttendanceResponse> rows = buildBoard(from, to);
