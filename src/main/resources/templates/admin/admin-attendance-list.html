@@ -28,7 +28,7 @@
 
         <!-- 요약 카드 -->
         <div class="row">
-            <div class="col-xl-4 col-md-6 mb-30">
+            <div class="col-xl-3 col-md-6 mb-30">
                 <div class="icon-card h-100">
                     <div class="icon primary"><i class="lni lni-calendar"></i></div>
                     <div class="content">
@@ -37,7 +37,17 @@
                     </div>
                 </div>
             </div>
-            <div class="col-xl-4 col-md-6 mb-30">
+            <div class="col-xl-3 col-md-6 mb-30">
+                <div class="icon-card h-100">
+                    <div class="icon success"><i class="lni lni-warning"></i></div>
+                    <div class="content">
+                        <h6 class="mb-10">미출근</h6>
+                        <h3 class="text-bold mb-10"><span id="sum-missing">0</span>건</h3>
+                        <p class="text-sm text-muted" id="sum-missing-note"></p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-3 col-md-6 mb-30">
                 <div class="icon-card h-100">
                     <div class="icon orange"><i class="lni lni-alarm-clock"></i></div>
                     <div class="content">
@@ -47,7 +57,7 @@
                     </div>
                 </div>
             </div>
-            <div class="col-xl-4 col-md-6 mb-30">
+            <div class="col-xl-3 col-md-6 mb-30">
                 <div class="icon-card h-100">
                     <div class="icon purple"><i class="lni lni-exit"></i></div>
                     <div class="content">
@@ -260,12 +270,14 @@
             }
 
             // ---------- 요약 렌더링 ----------
-            function renderSummary(s) {
-                document.getElementById('sum-total').textContent = s.total ?? 0;
-                document.getElementById('sum-late').textContent = s.lateCount ?? 0;
-                document.getElementById('sum-late-emp').textContent = s.lateEmployeeCount ?? 0;
-                document.getElementById('sum-early').textContent = s.earlyLeaveCount ?? 0;
-                document.getElementById('sum-early-emp').textContent = s.earlyLeaveEmployeeCount ?? 0;
+            function renderSummary(summary) {
+                document.getElementById('sum-total').textContent = summary.total ?? 0;
+                document.getElementById('sum-late').textContent = summary.lateCount ?? 0;
+                document.getElementById('sum-late-emp').textContent = summary.lateEmployeeCount ?? 0;
+                document.getElementById('sum-early').textContent = summary.earlyLeaveCount ?? 0;
+                document.getElementById('sum-early-emp').textContent = summary.earlyLeaveEmployeeCount ?? 0;
+                document.getElementById('sum-missing').textContent = summary.notClockedInCount ?? 0;
+                document.getElementById('sum-missing-note').textContent = '휴가 ' + (summary.leaveCount ?? 0) + '건';
             }
 
             // ---------- 페이지네이션 ----------
@@ -331,8 +343,9 @@
 
                 // 서버 제한(전체/미출근은 최대 31일)과 동일
                 const days = (new Date(to) - new Date(from)) / 86400000;
-                if (typeEl.value !== 'ATTENDED' && days >= 31) {
-                    alert('전체/미출근 조회는 최대 31일까지 가능합니다.\n기간을 줄이거나 "출근"을 선택해 주세요.');
+
+                if (days >= 31) {
+                    alert('조회 기간은 최대 31일까지 가능합니다.');
                     return;
                 }
                 const paging = '&page=' + page + '&size=' + PAGE_SIZE;
