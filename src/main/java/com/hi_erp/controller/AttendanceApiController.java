@@ -1,75 +1,106 @@
 package com.hi_erp.controller;
 
 import com.hi_erp.dto.AttendanceResponse;
-import com.hi_erp.dto.AttendanceSummary;
-import com.hi_erp.enums.BoardType;
+import com.hi_erp.dto.MessageResponse;
+import com.hi_erp.dto.TodayAttendanceResponse;
+import com.hi_erp.dto.WeeklyAttendanceResponse;
 import com.hi_erp.service.AttendanceService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
-import org.springframework.data.web.PagedModel;
 import org.springframework.format.annotation.DateTimeFormat;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
+import java.time.ZoneId;
 
 @RestController
-@RequestMapping("/api/admin/attendance")
 @RequiredArgsConstructor
+@RequestMapping("/api/attendance")
 public class AttendanceApiController {
+
+    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     private final AttendanceService attendanceService;
 
-    // 목록: GET /api/admin/attendance?from=2026-11-09&to=2026-11-09&page=0&size=20
+    /**
+     * 로그인한 사용자의 근태 목록을 조회합니다.
+     */
     @GetMapping
-    public PagedModel<AttendanceResponse> list(
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-            @RequestParam(defaultValue = "ALL") BoardType type,
-            @PageableDefault(size = 20, sort = "workDate", direction = Sort.Direction.DESC) Pageable pageable
+    public Page<AttendanceResponse> getAttendanceList(
+            Authentication authentication,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+
+            @RequestParam(required = false) Boolean late,
+            @RequestParam(required = false) Boolean earlyLeave,
+
+            @PageableDefault(
+                    size = 20,
+                    sort = "workDate",
+                    direction = Sort.Direction.DESC
+            ) Pageable pageable
     ) {
-        LocalDate start = orToday(from);
-        LocalDate end = orToday(to);
-        validate(start, end);
-        return new PagedModel<>(attendanceService.findBoard(start, end, type, pageable));
-    }
+        LocalDate end = (to != null) ? to : LocalDate.now(KST);
+        LocalDate start = (from != null) ? from : end;
 
-    // 요약: GET /api/admin/attendance/summary?from=...&to=...
-    @GetMapping("/summary")
-    public AttendanceSummary summary(
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to
-    ) {
-        LocalDate start = orToday(from);
-        LocalDate end = orToday(to);
-        validate(start, end);
-        return attendanceService.getSummary(start, end);
-    }
-
-    private LocalDate orToday(LocalDate date) {
-        return (date != null) ? date : LocalDate.now();
-    }
-
-    private void validate(LocalDate start, LocalDate end) {
         if (start.isAfter(end)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "시작일이 종료일보다 늦을 수 없습니다.");
+            throw new IllegalArgumentException("시작일은 종료일보다 늦을 수 없습니다.");
         }
+
+        return attendanceService.searchMyBoard(
+                authentication.getName(),
+                start,
+                end,
+                late,
+                earlyLeave,
+                pageable
+        );
     }
 
-    // 미출근: GET /api/admin/attendance/not-clocked-in?date=2026-11-10&page=0&size=20
-    /*
-    @GetMapping("/not-clocked-in")
-    public PagedModel<AttendanceResponse> notClockedIn(
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
-            @PageableDefault(size = 20) Pageable pageable
-    ) {
-        return new PagedModel<>(attendanceService.findNotClockedIn(orToday(date), pageable));
+    /**
+     * 오늘의 출퇴근 기록을 조회합니다. 기록이 없으면 두 시간 모두 null입니다.
+     */
+    @GetMapping("/today")
+    public TodayAttendanceResponse getTodayAttendance(Authentication authentication) {
+        return TodayAttendanceResponse.from(
+                attendanceService.getTodayAttendance(authentication.getName())
+        );
     }
-    */
+
+    /**
+     * 출근 시간을 저장합니다.
+     */
+    @PostMapping("/clock-in")
+    public MessageResponse clockIn(Authentication authentication) {
+        attendanceService.clockIn(authentication.getName());
+
+        return new MessageResponse("출근 처리가 완료되었습니다.");
+    }
+
+    /**
+     * 퇴근 시간을 저장합니다.
+     */
+    @PostMapping("/clock-out")
+    public MessageResponse clockOut(Authentication authentication) {
+        attendanceService.clockOut(authentication.getName());
+
+        return new MessageResponse("퇴근 처리가 완료되었습니다.");
+    }
+
+    /**
+     * 주간 누적 근무 시간을 조회합니다.
+     */
+    @GetMapping("/weekly")
+    public WeeklyAttendanceResponse getWeeklyAttendance(Authentication authentication) {
+        return new WeeklyAttendanceResponse(
+                attendanceService.getWeeklyTotalMinutes(authentication.getName())
+        );
+    }
 }
