@@ -115,7 +115,7 @@ public class LeaveRequest {
     }
 
     // 관리자 취소: 이력을 남기기 위해 삭제하지 않고 CANCELED로 저장
-    public void cancel() {
+    public void cancelByAdmin() {
         this.status = LeaveStatus.CANCELED;
     }
 }
