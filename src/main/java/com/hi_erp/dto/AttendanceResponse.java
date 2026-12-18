@@ -3,6 +3,7 @@ package com.hi_erp.dto;
 import com.hi_erp.entity.Attendance;
 import com.hi_erp.entity.Users;
 import com.hi_erp.enums.AttendanceStatus;
+import com.hi_erp.enums.LeaveType;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -49,6 +50,17 @@ public record AttendanceResponse(
                 null,            // status
                 "미출근",
                 null, null,      // late, earlyLeave
+                "-");
+    }
+
+    public static AttendanceResponse onLeave(Users u, LocalDate workDate, LeaveType type) {
+        return new AttendanceResponse(
+                u.getId(), u.getName(),
+                null, workDate,
+                null, null,
+                AttendanceStatus.LEAVE,
+                type.getTitle(),
+                null, null,
                 "-");
     }
 }
