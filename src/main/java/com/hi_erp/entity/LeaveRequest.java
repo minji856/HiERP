@@ -46,6 +46,9 @@ public class LeaveRequest {
     @Version
     private Long version;               // 두 결재자가 동시에 처리하는 경우 충돌 감지
 
+    @Column(length = 100)
+    private String registeredBy;      // 관리자 직접 등록 시 등록한 관리자 (사원 신청 건은 null)
+
     @OneToMany(mappedBy = "leaveRequest", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("stepOrder asc")
     private List<LeaveApproval> approvals = new ArrayList<>();
@@ -64,8 +67,16 @@ public class LeaveRequest {
         this.status = LeaveStatus.APPROVED;
     }
 
+    // 관리자 직접 등록: 결재 없이 바로 확정
+    public static LeaveRequest registerByAdmin(Users user, LocalDate start, LocalDate end,
+                                               LeaveType type, String reason, String adminEmail) {
+        LeaveRequest lr = new LeaveRequest(user, start, end, type, reason);   // 기존 생성자는 APPROVED
+        lr.registeredBy = adminEmail;
+        return lr;
+    }
+
     // 사원 신청: 결재선이 있으면 PENDING, 없으면 바로 확정
-    public static LeaveRequest apply(Users user, LocalDate start, LocalDate end,
+    public static LeaveRequest applyByUser(Users user, LocalDate start, LocalDate end,
                                      LeaveType type, String reason, List<Users> approvers) {
         LeaveRequest lr = new LeaveRequest(user, start, end, type, reason);
         if (approvers.isEmpty()) return lr;
