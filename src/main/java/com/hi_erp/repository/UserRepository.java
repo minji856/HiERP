@@ -1,6 +1,8 @@
 package com.hi_erp.repository;
 
 import com.hi_erp.entity.Users;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -47,4 +49,18 @@ public interface UserRepository extends JpaRepository<Users, Long> {
 
     // 활성(이메일 인증 완료) 직원 전체
     List<Users> findAllByEnabledTrue();
+
+    // 관리자 휴가 직접 등록 시 직원을 찾는 쿼리 문입니다.
+    @Query(value = """
+        select u from Users u left join fetch u.manager
+        where u.enabled = true
+          and (:keyword = '' or u.name like concat('%', :keyword, '%'))
+        order by u.name asc, u.id asc
+        """,
+            countQuery = """
+        select count(u) from Users u
+        where u.enabled = true
+          and (:keyword = '' or u.name like concat('%', :keyword, '%'))
+        """)
+    Page<Users> searchForAdmin(@Param("keyword") String keyword, Pageable pageable);
 }
