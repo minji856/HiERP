@@ -82,4 +82,9 @@ public class AdminController{
     public String attendanceList(){
         return "admin/admin-attendance-list";
     }
+
+    @GetMapping("/leaves")
+    public String manage() {
+        return "admin/leave-manage";
+    }
 }
