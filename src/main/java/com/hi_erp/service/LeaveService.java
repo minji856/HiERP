@@ -3,6 +3,7 @@ package com.hi_erp.service;
 import com.hi_erp.dto.LeaveApplyRequest;
 import com.hi_erp.dto.LeaveCreateRequest;
 import com.hi_erp.dto.LeaveResponse;
+import com.hi_erp.dto.UserManagerResponse;
 import com.hi_erp.entity.LeaveRequest;
 import com.hi_erp.entity.Users;
 import com.hi_erp.enums.LeaveStatus;
@@ -12,10 +13,12 @@ import com.hi_erp.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -31,6 +34,13 @@ public class LeaveService {
 
     @Value("${app.leave.final-approver-email}")
     private String finalApproverEmail;
+
+    //  주말만 있는 신청을 막습니다.
+    private boolean hasWorkday(LocalDate start, LocalDate end) {
+        return start.datesUntil(end.plusDays(1))
+                .anyMatch(d -> d.getDayOfWeek() != DayOfWeek.SATURDAY
+                        && d.getDayOfWeek() != DayOfWeek.SUNDAY);
+    }
 
     // ===== 사원 =====
 
@@ -50,11 +60,14 @@ public class LeaveService {
         if ((req.type() == LeaveType.HALF_AM || req.type() == LeaveType.HALF_PM) && !start.equals(end)) {
             throw new IllegalStateException("반차는 하루만 신청할 수 있습니다.");
         }
+        if (!hasWorkday(start, end)) {
+            throw new IllegalStateException("선택한 기간에 근무일(평일)이 없습니다.");
+        }
         if (leaveRequestRepository.existsOverlapping(user, start, end)) {
             throw new IllegalStateException("해당 기간에 이미 신청했거나 등록된 휴가가 있습니다.");
         }
 
-        LeaveRequest lr = LeaveRequest.apply(user, start, end, req.type(), req.reason(),
+        LeaveRequest lr = LeaveRequest.applyByUser(user, start, end, req.type(), req.reason(),
                 buildApprovalLine(user));
         return leaveRequestRepository.save(lr).getId();
     }
@@ -91,21 +104,45 @@ public class LeaveService {
 
     // 직접 등록: 결재 없이 바로 확정
     @Transactional
-    public Long createByAdmin(LeaveCreateRequest req) {
+    public Long createByAdmin(LeaveCreateRequest req, String adminEmail) {
         Users user = userRepository.findById(req.userId())
                 .orElseThrow(() -> new IllegalStateException("사용자를 찾을 수 없습니다."));
 
-        if (req.endDate().isBefore(req.startDate())) {
+        LocalDate start = req.startDate();
+        LocalDate end = req.endDate();
+
+        if (end.isBefore(start)) {
             throw new IllegalStateException("종료일이 시작일보다 빠를 수 없습니다.");
         }
-        if (leaveRequestRepository.existsOverlapping(user, req.startDate(), req.endDate())) {
+        if ((req.type() == LeaveType.HALF_AM || req.type() == LeaveType.HALF_PM) && !start.equals(end)) {
+            throw new IllegalStateException("반차는 하루만 등록할 수 있습니다.");
+        }
+        if (!hasWorkday(start, end)) {
+            throw new IllegalStateException("선택한 기간에 근무일(평일)이 없습니다.");
+        }
+        if (leaveRequestRepository.existsOverlapping(user, start, end)) {
             throw new IllegalStateException("해당 기간에 이미 신청했거나 등록된 휴가가 있습니다.");
         }
 
-        LeaveRequest lr = new LeaveRequest(user, req.startDate(), req.endDate(),
-                req.type(), req.reason());
-
+        LeaveRequest lr = LeaveRequest.registerByAdmin(user, start, end,
+                req.type(), req.reason(), adminEmail);
         return leaveRequestRepository.save(lr).getId();
+    }
+
+    // 관리자 휴가 목록 (기간과 겹치는 건, 상태 필터는 선택)
+    @Transactional(readOnly = true)
+    public Page<LeaveResponse> listAdmin(LocalDate from, LocalDate to,
+                                              LeaveStatus status, Pageable pageable) {
+        Pageable unsorted = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
+        return leaveRequestRepository.searchForAdmin(from, to, status, unsorted)
+                .map(LeaveResponse::from);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<UserManagerResponse> searchForAdmin(String keyword, Pageable pageable) {
+        Pageable unsorted = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
+        String k = (keyword == null) ? "" : keyword.trim();
+        return userRepository.searchForAdmin(k, unsorted).map(UserManagerResponse::from);
     }
 
     // 관리자 취소 (이미 승인된 휴가 포함)
