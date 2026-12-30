@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Title</title>
+</head>
+<body>
+<form id="register-form" class="row align-items-end" th:fragment="form">
+    <div class="col-md-3">
+        <div class="input-style-1">
+            <label for="user-keyword">직원 검색</label>
+            <input type="text" id="user-keyword" placeholder="이름으로 검색" autocomplete="off">
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="select-style-1">
+            <label for="user-select">직원 선택</label>
+            <div class="select-position">
+                <select id="user-select" required></select>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="select-style-1">
+            <label for="type">휴가 종류</label>
+            <div class="select-position">
+                <select id="type">
+                    <option value="ANNUAL">연차</option>
+                    <option value="HALF_AM">오전 반차</option>
+                    <option value="HALF_PM">오후 반차</option>
+                    <option value="SICK">병가</option>
+                    <option value="OTHER">기타</option>
+                </select>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="input-style-1">
+            <label>휴가 일수</label>
+            <p id="days-preview" class="pt-2">-</p>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="input-style-1">
+            <label for="start">시작일</label>
+            <input type="date" id="start" required>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="input-style-1">
+            <label for="end">종료일</label>
+            <input type="date" id="end" required>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="input-style-1">
+            <label for="reason">사유 (선택)</label>
+            <input type="text" id="reason" maxlength="200" placeholder="최대 200자">
+        </div>
+    </div>
+    <div class="col-12 mb-30">
+        <button type="submit" id="submit-btn" class="main-btn primary-btn btn-hover btn-sm">등록하기</button>
+        <span id="form-message" class="text-sm ms-3"></span>
+    </div>
+</form>
+</body>
+</html>
