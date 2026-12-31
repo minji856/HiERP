@@ -33,64 +33,7 @@
             관리자가 등록한 휴가는 결재 없이 <strong>바로 확정</strong>되어 근태 목록에 반영됩니다.
           </p>
 
-          <form id="register-form" class="row align-items-end">
-            <div class="col-md-3">
-              <div class="input-style-1">
-                <label for="user-keyword">직원 검색</label>
-                <input type="text" id="user-keyword" placeholder="이름으로 검색" autocomplete="off">
-              </div>
-            </div>
-            <div class="col-md-3">
-              <div class="select-style-1">
-                <label for="user-select">직원 선택</label>
-                <div class="select-position">
-                  <select id="user-select" required></select>
-                </div>
-              </div>
-            </div>
-            <div class="col-md-3">
-              <div class="select-style-1">
-                <label for="type">휴가 종류</label>
-                <div class="select-position">
-                  <select id="type">
-                    <option value="ANNUAL">연차</option>
-                    <option value="HALF_AM">오전 반차</option>
-                    <option value="HALF_PM">오후 반차</option>
-                    <option value="SICK">병가</option>
-                    <option value="OTHER">기타</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-            <div class="col-md-3">
-              <div class="input-style-1">
-                <label>휴가 일수</label>
-                <p id="days-preview" class="pt-2">-</p>
-              </div>
-            </div>
-            <div class="col-md-3">
-              <div class="input-style-1">
-                <label for="start">시작일</label>
-                <input type="date" id="start" required>
-              </div>
-            </div>
-            <div class="col-md-3">
-              <div class="input-style-1">
-                <label for="end">종료일</label>
-                <input type="date" id="end" required>
-              </div>
-            </div>
-            <div class="col-md-6">
-              <div class="input-style-1">
-                <label for="reason">사유 (선택)</label>
-                <input type="text" id="reason" maxlength="200" placeholder="최대 200자">
-              </div>
-            </div>
-            <div class="col-12 mb-30">
-              <button type="submit" id="submit-btn" class="main-btn primary-btn btn-hover btn-sm">등록하기</button>
-              <span id="form-message" class="text-sm ms-3"></span>
-            </div>
-          </form>
+          <div th:replace="~{layout/fragments/leave-register-form :: form}"></div>
         </div>
       </div>
     </div>
@@ -171,29 +114,16 @@
   </div>
 
   <script th:src="@{/js/vacation-common.js}"></script>
+  <script th:src="@{/js/leave-register.js}"></script>
   <script th:inline="javascript">
     (function () {
       const C = window.VacationCommon;
       const API = /*[[@{/api/admin/leaves}]]*/ '/api/admin/leaves';
       const USER_API = /*[[@{/api/admin/leaves/users}]]*/ '/api/admin/leaves/users';
-      const PAGE_SIZE = 20;      // 휴가 목록 페이지 크기
-      const USER_PAGE_SIZE = 50; // 직원 검색 페이지 크기
+      const PAGE_SIZE = 20;
       const COLS = 8;
       const STATUSES = ['', 'PENDING', 'APPROVED', 'REJECTED', 'CANCELED'];
 
-      // 등록 폼
-      const regForm = document.getElementById('register-form');
-      const keywordEl = document.getElementById('user-keyword');
-      const userEl = document.getElementById('user-select');
-      const typeEl = document.getElementById('type');
-      const startEl = document.getElementById('start');
-      const endEl = document.getElementById('end');
-      const reasonEl = document.getElementById('reason');
-      const previewEl = document.getElementById('days-preview');
-      const messageEl = document.getElementById('form-message');
-      const submitBtn = document.getElementById('submit-btn');
-
-      // 목록
       const fromEl = document.getElementById('from');
       const toEl = document.getElementById('to');
       const statusEl = document.getElementById('status');
@@ -202,127 +132,18 @@
 
       let currentPage = 0;
       let requestSeq = 0;
-      let userSeq = 0;
 
       const fmt = function (d) { return d.toLocaleDateString('sv-SE'); };
 
-      // ---------- 직원 검색 ----------
-      async function searchUsers(keyword) {
-        const seq = ++userSeq;
-        try {
-          const data = await C.request(USER_API + '?keyword=' + encodeURIComponent(keyword) + '&size=' + USER_PAGE_SIZE);
-          if (!data || seq !== userSeq) return;
-
-          const previous = userEl.value;
-          userEl.replaceChildren();
-          if (data.content.length === 0) {
-            const none = new Option('검색 결과가 없습니다', '');
-            none.disabled = true;
-            userEl.appendChild(none);
-            return;
-          }
-          data.content.forEach(function (u) {
-            userEl.appendChild(new Option(u.name + ' (' + u.email + ')', u.id));
-          });
-          if (previous && Array.from(userEl.options).some(function (o) { return o.value === previous; })) {
-            userEl.value = previous;     // 검색 결과에 남아 있으면 선택 유지
-          }
-        } catch (err) {
-          userEl.replaceChildren(new Option('직원 목록을 불러오지 못했습니다', ''));
-        }
-      }
-
-      // 입력할 때마다 검색 (300ms 지연)
-      let searchTimer = null;
-      keywordEl.addEventListener('input', function () {
-        clearTimeout(searchTimer);
-        searchTimer = setTimeout(function () { searchUsers(keywordEl.value.trim()); }, 300);
-      });
-
-      // ---------- 등록 폼 ----------
-      function isHalf() {
-        return typeEl.value === 'HALF_AM' || typeEl.value === 'HALF_PM';
-      }
-
-      // 반차는 하루만 가능하므로 종료일을 시작일에 맞추고 잠급니다.
-      function syncInputs() {
-        if (isHalf()) {
-          endEl.value = startEl.value;
-          endEl.disabled = true;
-        } else {
-          endEl.disabled = false;
-          endEl.min = startEl.value || '';
-          if (endEl.value < startEl.value) endEl.value = startEl.value;
-        }
-      }
-
-      // 주말을 제외한 일수 (서버와 같은 규칙). 잘못된 기간이면 null
-      function countDays() {
-        if (!startEl.value || !endEl.value || startEl.value > endEl.value) return null;
-        if (isHalf()) return 0.5;
-
-        const d = new Date(startEl.value + 'T00:00:00');
-        const end = new Date(endEl.value + 'T00:00:00');
-        if ((end - d) / 86400000 > 365) return null;
-
-        let n = 0;
-        while (d <= end) {
-          const w = d.getDay();
-          if (w !== 0 && w !== 6) n++;
-          d.setDate(d.getDate() + 1);
-        }
-        return n;
-      }
-
-      function updatePreview() {
-        syncInputs();
-        const n = countDays();
-        previewEl.textContent = n === null ? '기간을 확인해 주세요'
-                : n === 0 ? '근무일이 없는 기간입니다'
-                        : C.days(n) + ' (주말 제외)';
-      }
-
-      function showMessage(text, kind) {
-        messageEl.textContent = text;
-        messageEl.className = 'text-sm ms-3 ' + (kind === 'danger' ? 'text-danger' : 'text-success');
-      }
-
-      [typeEl, startEl, endEl].forEach(function (e) { e.addEventListener('change', updatePreview); });
-
-      regForm.addEventListener('submit', async function (e) {
-        e.preventDefault();
-        showMessage('', 'success');
-
-        if (!userEl.value) { showMessage('직원을 선택해 주세요.', 'danger'); return; }
-        const n = countDays();
-        if (n === null) { showMessage('기간을 확인해 주세요.', 'danger'); return; }
-        if (n === 0) { showMessage('선택한 기간에 근무일(평일)이 없습니다.', 'danger'); return; }
-
-        submitBtn.disabled = true;
-        try {
-          await C.request(API, {
-            method: 'POST',
-            body: {
-              userId: Number(userEl.value),
-              type: typeEl.value,
-              startDate: startEl.value,
-              endDate: endEl.value,
-              reason: reasonEl.value.trim() || null
-            }
-          });
-          showMessage('휴가를 등록했습니다. (바로 확정)', 'success');
-          reasonEl.value = '';
-          load(0);
-        } catch (err) {
-          showMessage(err.message, 'danger');
-        } finally {
-          submitBtn.disabled = false;
-        }
+      // ---------- 직접 등록 폼 (공통 모듈) ----------
+      LeaveRegister.init({
+        api: API,
+        userApi: USER_API,
+        onRegistered: function () { load(0); }       // 등록하면 목록 갱신
       });
 
       // ---------- 목록 ----------
       function sourceCell(v) {
-        // 관리자 직접 등록 건은 결재 단계가 없으므로 등록자를 보여줍니다.
         if (v.registeredBy) {
           const box = C.el('div', 'text-sm');
           box.appendChild(C.el('div', '', '관리자 등록'));
@@ -343,7 +164,7 @@
         tr.appendChild(C.cell(C.el('p', 'text-muted', v.reason || '-')));
 
         const actionTd = C.el('td', 'min-width');
-        if (v.status === 'PENDING' || v.status === 'APPROVED') {      // 서버도 이 두 상태만 취소 허용
+        if (v.status === 'PENDING' || v.status === 'APPROVED') {
           const btn = C.el('button', 'main-btn light-btn btn-hover btn-sm', '취소');
           btn.type = 'button';
           btn.addEventListener('click', function () { cancelLeave(v); });
@@ -418,18 +239,12 @@
       // ---------- 초기화 ----------
       const q = new URLSearchParams(location.search);
       const now = new Date();
-      const today = fmt(now);
 
-      startEl.value = today;
-      endEl.value = today;
-      updatePreview();
-
-      // 기본 조회 기간: 이번 달 1일 ~ 3개월 뒤 말일 (예정된 휴가까지 보이도록)
+      // 기본 조회 기간: 이번 달 1일 ~ 3개월 뒤 말일
       fromEl.value = q.get('from') || fmt(new Date(now.getFullYear(), now.getMonth(), 1));
       toEl.value = q.get('to') || fmt(new Date(now.getFullYear(), now.getMonth() + 3, 0));
       statusEl.value = STATUSES.includes(q.get('status')) ? q.get('status') : '';
 
-      searchUsers('');
       load(Math.max(0, parseInt(q.get('page'), 10) || 0));
     })();
   </script>
